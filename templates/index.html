@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Detección de Estacionamiento</title>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
+</head>
+<body>
+
+<nav class="navbar navbar-light bg-light">
+    <a class="navbar-brand" href="#">Detección de Estacionamiento</a>
+</nav>
+
+<div class="container mt-5 text-center">
+    <h1 class="mb-4">¿Dónde quieres aparcar?</h1>
+
+    <button id="btn-actualizar" class="btn btn-success mb-3" onclick="actualizarPlazas()">Actualizar estado</button>
+    <p id="loading" class="text-info" style="display: none;">🔄 Procesando detección...</p>
+    <p id="mensaje" class="text-success"></p>
+    <p id="error" class="text-danger"></p>
+
+    <div class="row justify-content-center">
+        <div class="col-md-6">
+            <img id="imagen-result" src="{{ url_for('static', filename='camara2.jpg') }}" class="img-fluid border" alt="Imagen del aparcamiento">
+        </div>
+        <div class="col-md-4 text-left">
+            <h4 class="text-primary">Estado del estacionamiento</h4>
+            <p><strong>Total de plazas:</strong> <span id="total-plazas">-</span></p>
+            <p><strong>Plazas libres:</strong> <span id="plazas-libres">-</span></p>
+            <p><strong>Plazas ocupadas:</strong> <span id="plazas-ocupadas">-</span></p>
+            <h5 class="mt-4">Detalle:</h5>
+            <ul id="lista-plazas"></ul>
+        </div>
+    </div>
+</div>
+
+<script>
+function actualizarPlazas() {
+    const loading = document.getElementById("loading");
+    const mensaje = document.getElementById("mensaje");
+    const error = document.getElementById("error");
+    const boton = document.getElementById("btn-actualizar");
+
+    loading.style.display = "block";
+    mensaje.innerText = "";
+    error.innerText = "";
+    boton.disabled = true;
+
+    // 🔮 Mostrar la predicción LSTM
+fetch("/prediccion")
+    .then(res => {
+        if (!res.ok) throw new Error("Error al obtener la predicción");
+        return res.json();
+    })
+    .then(pred => {
+        const p = document.createElement("p");
+        p.id = "prediccion-texto"; // para evitar duplicados
+        p.classList.add("text-info", "mt-2");
+        p.innerText = `🔮 ${pred.mensaje}`;
+        document.getElementById("mensaje").appendChild(p);
+    })
+    .catch(err => {
+        console.warn("⚠️ Error al obtener la predicción:", err);
+    });
+
+
+    fetch("/estado_parking")
+        .then(res => {
+            if (!res.ok) return res.json().then(err => { throw new Error(err.error || "Error desconocido") });
+            return res.json();
+        })
+        .then(data => {
+            document.getElementById("total-plazas").innerText = data.total;
+            document.getElementById("plazas-libres").innerText = data.libres;
+            document.getElementById("plazas-ocupadas").innerText = data.ocupadas;
+
+            const lista = document.getElementById("lista-plazas");
+            lista.innerHTML = "";
+            data.plazas.forEach(plaza => {
+                const li = document.createElement("li");
+                li.textContent = `Plaza ${plaza.id}: ${plaza.estado}`;
+                lista.appendChild(li);
+            });
+
+            // Mostrar la imagen nueva
+            const img = document.getElementById("imagen-result");
+            const timestamp = new Date().getTime(); // evitar caché
+            img.src = `/static/resultado.jpg?t=${timestamp}`;
+
+            mensaje.innerText = "✅ Detección completada.";
+
+            // 🔮 Mostrar la predicción LSTM
+            fetch("/prediccion")
+                .then(res => {
+                    if (!res.ok) throw new Error("Error al obtener la predicción");
+                    return res.json();
+                })
+                .then(pred => {
+                    const p = document.createElement("p");
+                    p.classList.add("text-info", "mt-2");
+                    p.innerText = `🔮 ${pred.mensaje}`;
+                    mensaje.appendChild(p);
+                })
+                .catch(err => {
+                    console.warn("⚠️ Error al obtener la predicción:", err);
+                });
+        })
+        .catch(err => {
+            console.error("❌ Error detectado:", err);
+            error.innerText = `❌ ${err.message}`;
+        })
+        .finally(() => {
+            loading.style.display = "none";
+            boton.disabled = false;
+        });
+}
+</script>
+
+</body>
+</html>
